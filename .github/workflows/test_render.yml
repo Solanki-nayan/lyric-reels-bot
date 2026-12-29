@@ -1,0 +1,62 @@
+name: Stage 1 - Test Lyric Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      song_folder:
+        description: "Folder name inside songs/ (e.g. demo_song)"
+        required: true
+        default: "demo_song"
+      style:
+        description: "Visual style"
+        type: choice
+        options:
+          - auto
+          - midnight_neon
+          - golden_hour
+        default: "auto"
+      max_duration:
+        description: "Seconds to render for quick test (0 = full song)"
+        required: false
+        default: "15"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg, Indic shaping libs, and Noto fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libfribidi0 libharfbuzz0b libraqm0 fonts-noto-core fontconfig
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Verify Devanagari/Gurmukhi shaping and fonts
+        run: |
+          python -c "from PIL import features; assert features.check('raqm'), 'raqm missing!'"
+          fc-match "Noto Sans Devanagari:style=Bold"
+          fc-match "Noto Sans Gurmukhi:style=Bold"
+
+      - name: Render Reel MP4
+        run: |
+          python scripts/render.py \
+            --song-dir "songs/${{ inputs.song_folder }}" \
+            --output "output/${{ inputs.song_folder }}_${{ inputs.style }}.mp4" \
+            --style "${{ inputs.style }}" \
+            --max-duration "${{ inputs.max_duration }}"
+
+      - name: Upload rendered MP4
+        uses: actions/upload-artifact@v7
+        with:
+          path: "output/${{ inputs.song_folder }}_${{ inputs.style }}.mp4"
+          archive: false
+          retention-days: 7
